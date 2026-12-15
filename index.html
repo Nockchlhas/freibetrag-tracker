@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freibetrag-Tracker</title>
+<meta name="claude:search" content="Ein Tracker für den Sparerpauschbetrag, verteilt auf Freistellungsaufträge bei zwei Banken. Man trägt Zinsen, Dividenden, Ausschüttungen, Vorabpauschalen und Kursgewinne ein und sieht, wie viel Freibetrag pro Bank noch übrig ist. Ein großer geteilter Balken zeigt den Verbrauch, Warnungen schlagen eine Umverteilung vor. Ähnlich einem Haushaltsbuch oder Budget-Tracker für Kapitalerträge.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b636e,#9aa4b1);--line:light-dark(#e4e7eb,#262b33);--card:light-dark(#f5f7f9,#161a21);
+--b1:#0a5cff;--b2:#ff8a00;--free:#00a05a;--red:#e6261f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,4vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:860px;margin:0 auto}
+header.band{background:var(--ink);color:var(--bg);padding-bottom:28px}
+header .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0;font-weight:800}
+h2{font-size:22px;margin:0 0 12px;font-weight:800}
+select,input,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px}
+select,input{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px;width:100%}
+header select{width:auto;background:transparent;color:inherit;border-color:currentColor}
+:focus-visible{outline:3px solid var(--b1);outline-offset:2px}
+button{border:0;padding:10px 16px;cursor:pointer;font-weight:600;background:var(--line);color:var(--ink)}
+button.pri{background:var(--b1);color:#fff}
+.big{font-size:clamp(44px,12vw,88px);font-weight:800;line-height:1;margin:22px 0 4px;color:var(--free)}
+.big.neg{color:var(--red)}
+.sub{opacity:.75}
+.bar{display:flex;height:34px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--bg) 18%,transparent);margin-top:20px}
+.bar div{height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:14px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.banks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.bank{background:var(--card);border-radius:14px;padding:18px;border-top:6px solid var(--c)}
+.bank h3{margin:0;font-size:20px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.row b{font-variant-numeric:tabular-nums}
+.mini{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:12px 0 6px}
+.mini div{height:100%;background:var(--c)}
+.alert{background:var(--red);color:#fff;border-radius:12px;padding:14px 16px;margin-top:16px}
+.alert.ok{background:var(--free)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;align-items:end}
+label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;background:var(--card);border:1.5px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--c);color:#111;border-color:var(--c)}
+.seg button[data-b=a][aria-pressed=true]{color:#fff}
+.hint{font-size:14px;color:var(--mute);margin:10px 0 0}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.list li i{width:8px;height:36px;border-radius:4px;background:var(--c)}
+ul.list small{display:block;color:var(--mute);font-size:13px}
+ul.list b{font-variant-numeric:tabular-nums;white-space:nowrap}
+ul.list button{min-height:44px;min-width:44px;padding:0;background:transparent;color:var(--mute);font-size:20px}
+.empty{color:var(--mute);padding:16px 0}
+.cfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.status{font-size:13px;opacity:.7;margin-top:6px}
+details{background:var(--card);border-radius:12px;padding:14px 16px;margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9}
+.toast button{min-height:36px;background:var(--b1);color:#fff}
+@media(prefers-reduced-motion:no-preference){.bar div,.mini div{transition:width .4s}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top"><h1>Freibetrag <span id="yLbl">2026</span></h1>
+    <select id="year" aria-label="Steuerjahr"></select></div>
+  <div class="big" id="rest">– €</div>
+  <div class="sub" id="restSub">vom Sparerpauschbetrag noch frei</div>
+  <div class="bar" id="bar"></div>
+  <div class="legend" id="legend"></div>
+  <div class="status" id="status">Lade Daten …</div>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <div class="banks" id="banks"></div>
+  <div id="alerts"></div>
+</div></section>
+
+<section class="band" style="background:var(--card)"><div class="wrap">
+  <h2>Ertrag eintragen</h2>
+  <form id="f">
+    <div style="grid-column:1/-1" class="seg" id="seg">
+      <button type="button" data-b="a" aria-pressed="true">Bank 1</button>
+      <button type="button" data-b="b" aria-pressed="false">Bank 2</button>
+    </div>
+    <label>Art<select id="type"></select></label>
+    <label>Betrag in €<input id="amt" inputmode="decimal" placeholder="z. B. 12,34" required></label>
+    <label>Datum<input id="date" type="date" required></label>
+    <label>Notiz<input id="note" placeholder="optional, z. B. ETF-Name"></label>
+    <button class="pri" type="submit">Hinzufügen</button>
+  </form>
+  <p class="hint">Trag den Betrag ein, den die Bank auf den Freistellungsauftrag anrechnet. Er steht in der Abrechnung (bei Fonds schon nach Teilfreistellung). Verluste ziehen sich automatisch ab. Mit „Abgleich“ kannst du den Stand einfach an die Zahl in der Bank-App anpassen.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Einträge <span id="cnt" style="color:var(--mute);font-weight:600"></span></h2>
+  <ul class="list" id="list"></ul>
+</div></section>
+
+<section class="band" style="background:var(--card)"><div class="wrap">
+  <h2>Einstellungen für <span id="yLbl2">2026</span></h2>
+  <div class="cfg">
+    <label>Sparerpauschbetrag<select id="pausch"><option value="1000">1.000 € (Einzelperson)</option><option value="2000">2.000 € (zusammen veranlagt)</option></select></label>
+    <label><span>Freistellungsauftrag <span class="nA">Bank 1</span> (€)</span><input id="aA" inputmode="decimal"></label>
+    <label><span>Freistellungsauftrag <span class="nB">Bank 2</span> (€)</span><input id="aB" inputmode="decimal"></label>
+  </div>
+  <div class="cfg" style="margin-top:10px">
+    <label>Name Bank 1<input id="nA" maxlength="30" placeholder="Bank 1" autocomplete="off"></label>
+    <label>Name Bank 2<input id="nB" maxlength="30" placeholder="Bank 2" autocomplete="off"></label>
+  </div>
+  <p class="hint">Die Namen bleiben auf deinem Gerät und werden nirgends hochgeladen.</p>
+  <details><summary>Gut zu wissen</summary>
+    <p>Die Vorabpauschale für Fonds und ETFs wird Anfang Januar belastet und zählt für das neue Jahr, also die für 2026 im Januar 2027.</p>
+    <p>Einen Freistellungsauftrag kannst du während des Jahres ändern, aber nicht unter den Betrag, der schon verbraucht ist.</p>
+    <p>Was über dem Freistellungsauftrag liegt, wird mit 25 % Abgeltungsteuer plus Solidaritätszuschlag (zusammen 26,375 %, ggf. plus Kirchensteuer) belastet. Ungenutzten Freibetrag bei einer Bank holst du dir über die Steuererklärung (Anlage KAP) zurück.</p>
+    <p>Aktienverluste verrechnet die Bank nur mit Aktiengewinnen. Hier wird vereinfacht alles pro Bank zusammengezählt; nutze im Zweifel den Abgleich.</p>
+  </details>
+</div></section>
+
+<div class="toast" id="toast"><span id="tMsg"></span><button id="undo" type="button">Rückgängig</button></div>
+
+<script>
+{
+const BANKS={a:{n:'Bank 1',c:'var(--b1)'},b:{n:'Bank 2',c:'var(--b2)'}};
+const setNames=o=>{BANKS.a.n=(o?.a||'').trim()||'Bank 1';BANKS.b.n=(o?.b||'').trim()||'Bank 2'};
+const TYPES={zins:'Zinsen',div:'Dividende',aus:'Fondsausschüttung',vp:'Vorabpauschale',gew:'Kursgewinn',ver:'Kursverlust',abg:'Abgleich (Stand laut Bank)'};
+const $=id=>document.getElementById(id);
+const eur=n=>n.toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=s=>{const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isFinite(v)?v:NaN};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+let entries={}; // id -> {data, version}
+let cfgs={};    // year -> {data}
+let year=new Date().getFullYear();
+let bank='a';
+let store=null; // backend
+let lastDel=null;
+
+$('type').innerHTML=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+$('date').value=today();
+const yrs=[];for(let y=year+1;y>=year-3;y--)yrs.push(y);
+$('year').innerHTML=yrs.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('');
+
+const cfg=()=>{const c=cfgs[year]?.data||{};const p=c.pausch||1000;return{pausch:p,a:c.a??p/2,b:c.b??p/2}};
+
+function calc(){
+  const c=cfg();const out={};
+  for(const b in BANKS){
+    const list=Object.values(entries).map(e=>e.data).filter(e=>e.bank===b&&e.year===year).sort((a,b)=>(a.date+a.ts).localeCompare(b.date+b.ts));
+    let sum=0;for(const e of list){if(e.type==='abg')sum=e.amount;else sum+=e.amount}
+    const used=Math.max(0,sum),alloc=c[b];
+    out[b]={sum,used,alloc,cov:Math.min(used,alloc),over:Math.max(0,used-alloc),free:Math.max(0,alloc-used)};
+  }
+  return out;
+}
+
+function render(){
+  const c=cfg(),r=calc();
+  $('yLbl').textContent=year;$('yLbl2').textContent=year;
+  const cov=r.a.cov+r.b.cov,rest=Math.max(0,c.pausch-cov),over=r.a.over+r.b.over;
+  $('rest').textContent=eur(rest);
+  $('rest').classList.toggle('neg',rest===0&&over>0);
+  $('restSub').textContent=`von ${eur(c.pausch)} noch frei · ${eur(cov)} genutzt`;
+  const pct=v=>(v/c.pausch*100)+'%';
+  const unalloc=Math.max(0,c.pausch-c.a-c.b);
+  $('bar').innerHTML=[['a',r.a.cov],['b',r.b.cov]].map(([b,v])=>`<div style="width:${pct(v)};background:${BANKS[b].c}" title="${esc(BANKS[b].n)}"></div>`).join('')+`<div style="width:${pct(rest)};background:var(--free);opacity:.35"></div>`;
+  $('legend').innerHTML=`<span style="--c:var(--b1)">${esc(BANKS.a.n)} ${eur(r.a.cov)}</span><span style="--c:var(--b2)">${esc(BANKS.b.n)} ${eur(r.b.cov)}</span><span style="--c:var(--free)">frei ${eur(rest)}</span>`;
+  $('banks').innerHTML=Object.keys(BANKS).map(b=>{const x=r[b];const p=x.alloc?Math.min(100,x.used/x.alloc*100):0;return `<div class="bank" style="--c:${BANKS[b].c}">
+    <h3>${esc(BANKS[b].n)}</h3>
+    <div class="mini"><div style="width:${p}%"></div></div>
+    <div class="row"><span>Freistellungsauftrag</span><b>${eur(x.alloc)}</b></div>
+    <div class="row"><span>Verbraucht</span><b>${eur(x.cov)}</b></div>
+    <div class="row"><span>Noch frei</span><b style="color:var(--free)">${eur(x.free)}</b></div>
+    ${x.over?`<div class="row"><span>Darüber (steuerpflichtig)</span><b style="color:var(--red)">${eur(x.over)}</b></div><div class="row"><span>Steuer ca. 26,375 %</span><b>${eur(x.over*.26375)}</b></div>`:''}
+    ${x.sum<0?`<div class="row"><span>Verlusttopf</span><b>${eur(x.sum)}</b></div>`:''}
+  </div>`}).join('');
+  const al=[];
+  if(c.a+c.b>c.pausch+0.001)al.push(`<div class="alert">Deine Freistellungsaufträge (${eur(c.a+c.b)}) sind höher als der Sparerpauschbetrag von ${eur(c.pausch)}. Das ist nicht zulässig, bitte bei einer Bank reduzieren.</div>`);
+  for(const [a,b] of [['a','b'],['b','a']]){
+    const need=r[a].over+Math.max(0,0),give=r[b].free;
+    if(r[a].over>0&&(give>0||unalloc>0)){const m=Math.min(r[a].over,give+unalloc);
+      al.push(`<div class="alert">Bei ${esc(BANKS[a].n)} zahlst du schon Steuern, obwohl noch Freibetrag frei ist. Erhöhe dort den Freistellungsauftrag um ${eur(Math.ceil(m))}${give>0?` und senke ihn bei ${esc(BANKS[b].n)} entsprechend (dort sind noch ${eur(give)} frei)`:''}.</div>`)}
+    else if(r[a].alloc>0&&r[a].free/r[a].alloc<.15&&r[a].free>0&&give>50)al.push(`<div class="alert ok">${esc(BANKS[a].n)} hat nur noch ${eur(r[a].free)} frei. Überleg, Freibetrag von ${esc(BANKS[b].n)} rüberzuschieben (dort ${eur(give)} frei).</div>`);
+  }
+  if(unalloc>0&&!al.length)al.push(`<div class="alert ok">${eur(unalloc)} deines Sparerpauschbetrags sind noch keiner Bank zugeteilt.</div>`);
+  $('alerts').innerHTML=al.join('');
+  const list=Object.entries(entries).filter(([,e])=>e.data.year===year).sort((a,b)=>(b[1].data.date+b[1].data.ts).localeCompare(a[1].data.date+a[1].data.ts));
+  $('cnt').textContent=list.length?`(${list.length})`:'';
+  $('list').innerHTML=list.length?list.map(([id,{data:e}])=>`<li style="--c:${BANKS[e.bank]?.c||'grey'}"><i></i>
+    <div>${esc(TYPES[e.type]||e.type)}<small>${esc(BANKS[e.bank]?.n)} · ${esc(e.date.split('-').reverse().join('.'))}${e.note?' · '+esc(e.note):''}</small></div>
+    <b style="${e.amount<0?'color:var(--red)':''}">${e.type==='abg'?'= ':''}${esc(eur(e.amount))}</b>
+    <button type="button" data-del="${esc(id)}" aria-label="Eintrag löschen">×</button></li>`).join(''):`<li style="display:block" class="empty">Noch keine Einträge für ${year}. Trag oben deine erste Dividende, Zinsgutschrift oder Vorabpauschale ein, oder mach einen Abgleich mit dem Stand aus der Bank-App.</li>`;
+  const c2=cfgs[year]?.data;
+  if(document.activeElement!==$('aA'))$('aA').value=String(c.a).replace('.',',');
+  if(document.activeElement!==$('aB'))$('aB').value=String(c.b).replace('.',',');
+  for(const [k,cl] of [['a','nA'],['b','nB']]){for(const x of document.querySelectorAll('.'+cl))x.textContent=BANKS[k].n;
+    if(document.activeElement!==$(cl))$(cl).value=BANKS[k].n.match(/^Bank [12]$/)?'':BANKS[k].n}
+  for(const x of $('seg').children)x.textContent=BANKS[x.dataset.b].n;
+  $('pausch').value=String(c.pausch);
+}
+
+// ---------- storage ----------
+const LS='fbt-v1';
+function localStore(){
+  let d={entries:{},cfgs:{}};try{d=JSON.parse(localStorage.getItem(LS))||d}catch(e){}
+  const save=()=>{try{localStorage.setItem(LS,JSON.stringify(d))}catch(e){}};
+  if(migrate(d.entries,d.cfgs))save();
+  setNames(d.names);
+  entries={};for(const k in d.entries)entries[k]={data:d.entries[k]};
+  cfgs={};for(const k in d.cfgs)cfgs[k]={data:d.cfgs[k]};
+  return{label:'Nur auf diesem Gerät gespeichert',
+    names(o){d.names=o;setNames(o);save()},
+    put(id,data){d.entries[id]=data;entries[id]={data};save()},
+    del(id){delete d.entries[id];delete entries[id];save()},
+    cfg(y,data){d.cfgs[y]=data;cfgs[y]={data};save()}};
+}
+async function dbStore(){
+  const [db,user]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);
+  if(!db||!user)return null;
+  const uid=await user.id();
+  const base='data/users/'+uid;
+  const ver={};
+  await new Promise((res,rej)=>{
+    const t=setTimeout(()=>rej(new Error('timeout')),10000);
+    db.collection(base).onSnapshot(snap=>{
+      clearTimeout(t);
+      const ne={},nc={};let nm=null;
+      for(const s of snap.docs){const id=s.id,data=s.data();ver[id]=s.version;
+        if(id==='meta_names')nm=data;else if(id.startsWith('cfg_'))nc[id.slice(4)]=data;else ne[id]=data}
+      migrate(ne,nc);setNames(nm);
+      entries={};for(const k in ne)entries[k]={data:ne[k]};
+      cfgs={};for(const k in nc)cfgs[k]={data:nc[k]};render();res();
+    },e=>{clearTimeout(t);rej(e)});
+  });
+  return{label:'Gespeichert in deinem Claude-Konto, auf allen Geräten',
+    names(o){setNames(o);db.doc(base+'/meta_names').set(o).catch(err)},
+    put(id,data){entries[id]={data};db.doc(base+'/'+id).set(data).catch(err)},
+    del(id){delete entries[id];db.doc(base+'/'+id).delete().catch(err)},
+    cfg(y,data){cfgs[y]={data};db.doc(base+'/cfg_'+y).set(data).catch(err)}};
+}
+// Ältere Einträge nutzten andere Kürzel für die beiden Banken: auf a/b umstellen.
+function migrate(es,cs){
+  const order=[];const add=k=>{if(k&&k!=='a'&&k!=='b'&&!order.includes(k))order.push(k)};
+  for(const y in cs)for(const k of Object.keys(cs[y]||{}))if(k!=='pausch')add(k);
+  Object.values(es).map(e=>e.bank).sort().reverse().forEach(add);
+  if(!order.length)return false;
+  const map={};order.slice(0,2).forEach((k,i)=>map[k]=i?'b':'a');
+  for(const id in es){const m=map[es[id].bank];if(m)es[id].bank=m}
+  for(const y in cs){const c=cs[y]||{};for(const k in map)if(k in c){if(!(map[k] in c))c[map[k]]=c[k];delete c[k]}}
+  return true;
+}
+const err=e=>{$('status').textContent='Speichern fehlgeschlagen: '+(e?.message||e)};
+
+// ---------- events ----------
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;bank=b.dataset.b;
+  for(const x of $('seg').children)x.setAttribute('aria-pressed',x===b)});
+for(const x of $('seg').children)x.style.setProperty('--c',BANKS[x.dataset.b].c);
+$('type').addEventListener('change',()=>{$('amt').placeholder=$('type').value==='abg'?'verbrauchter Betrag laut Bank':$('type').value==='ver'?'Verlust, z. B. 50':'z. B. 12,34'});
+$('f').addEventListener('submit',e=>{e.preventDefault();if(!store)return;
+  let a=num($('amt').value);if(!isFinite(a)){$('amt').focus();return}
+  const t=$('type').value;if(t==='ver')a=-Math.abs(a);
+  const date=$('date').value||today();
+  const data={bank,type:t,amount:Math.round(a*100)/100,date,year:+date.slice(0,4),note:$('note').value.trim().slice(0,80),ts:new Date().toISOString()};
+  const id='e_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  store.put(id,data);
+  if(data.year!==year){year=data.year;$('year').value=String(year)}
+  $('amt').value='';$('note').value='';render();
+});
+$('list').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b||!store)return;
+  const id=b.dataset.del;lastDel={id,data:entries[id].data};store.del(id);render();
+  $('tMsg').textContent='Eintrag gelöscht';$('toast').style.display='flex';
+  clearTimeout(lastDel.t);lastDel.t=setTimeout(()=>{$('toast').style.display='none'},6000)});
+$('undo').addEventListener('click',()=>{if(lastDel&&store){store.put(lastDel.id,lastDel.data);lastDel=null;render()}$('toast').style.display='none'});
+$('year').addEventListener('change',()=>{year=+$('year').value;render()});
+function saveCfg(){if(!store)return;const p=+$('pausch').value;
+  const a=num($('aA').value),b=num($('aB').value);
+  const old=cfgs[year]?.data||{};
+  let data={pausch:p,a:isFinite(a)?a:p/2,b:isFinite(b)?b:p/2};
+  if(old.pausch&&old.pausch!==p&&!(isFinite(a)&&a!==old.a)){data.a=p/2;data.b=p/2}
+  if(JSON.stringify(data)!==JSON.stringify(old)){store.cfg(year,data)}render()}
+$('pausch').addEventListener('change',saveCfg);
+$('aA').addEventListener('change',saveCfg);
+$('aB').addEventListener('change',saveCfg);
+function saveNames(){if(!store)return;store.names({a:$('nA').value.trim().slice(0,30),b:$('nB').value.trim().slice(0,30)});render()}
+$('nA').addEventListener('change',saveNames);
+$('nB').addEventListener('change',saveNames);
+
+render();
+(async()=>{
+  try{store=await dbStore()}catch(e){store=null}
+  if(!store)store=localStore();
+  $('status').textContent=store.label;render();
+})();
+}
+</script>
+</body>
+</html>
